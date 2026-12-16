@@ -46,10 +46,15 @@ COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/src ./src
 
-# Create volume mount point for database persistence
-RUN mkdir -p /app/data
+# Create volume mount point for database persistence and set ownership
+RUN mkdir -p /app/data && chown -R node:node /app
+
+USER node
 
 EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://localhost:3000/api/public/data').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"
 
 # Push database schema & seed on container launch, then start Next.js
 CMD ["sh", "-c", "npx prisma db push && npm start"]
