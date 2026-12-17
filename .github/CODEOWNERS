@@ -1,0 +1,17 @@
+# CODEOWNERS — RoboLed Partner Repository Governance
+# Regras de aprovação obrigatória para alterações no repositório
+
+# Responsáveis gerais
+* @luanchaves
+
+# Arquivos críticos de segurança, CI/CD e infraestrutura
+/.github/                     @luanchaves
+/security/                    @luanchaves
+Dockerfile*                   @luanchaves
+docker-compose*               @luanchaves
+package.json                  @luanchaves
+package-lock.json             @luanchaves
+src/server/auth.ts            @luanchaves
+src/server/auth/              @luanchaves
+src/server/crypto/            @luanchaves
+src/server/middleware/        @luanchaves
