@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.1.0-shield] - 2026-12-16
+
+### Added
+- **Health Check Endpoint**: Implemented standardized `/api/health` Next.js App Router route for uptime and readiness probes.
+- **Test Automation Integration**: Added `"test": "npx tsx test-sync-resilience.ts"` to `package.json` for standardized local and CI execution.
+- **Repository Governance**: Added `SECURITY.md`, `CONTRIBUTING.md`, `.github/CODEOWNERS`, `PULL_REQUEST_TEMPLATE.md`, and issue templates.
+- **Permanent Engineering Directives**: Documented development standards and Next.js guidelines in `AGENTS.md`.
+
 ## [v2.0.0-shield] - 2026-12-16
 
 ### Added
