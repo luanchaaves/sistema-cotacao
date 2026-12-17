@@ -5,12 +5,30 @@ services:
       dockerfile: Dockerfile
     container_name: roboled-sistema-cotacao
     restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
     ports:
       - "${PORT:-3002}:3000"
     environment:
       - NODE_ENV=production
       - DATABASE_URL=file:/app/data/dev.db
-      - JWT_SECRET=roboled-partner-secret-super-secure-key-2026-quote-system
-      - NEXT_PUBLIC_APP_URL=http://localhost:3002
+      - JWT_SECRET=${JWT_SECRET:-roboled-partner-secret-super-secure-key-2026-quote-system}
+      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3002}
+      - CENTRAL_API_URL=${CENTRAL_API_URL:-http://sistema-contrato:3001/api}
     volumes:
       - ./data:/app/data
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 1024M
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+    networks:
+      - roboled-network
+
+networks:
+  roboled-network:
+    name: roboled-network
+    driver: bridge

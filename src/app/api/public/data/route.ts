@@ -55,8 +55,17 @@ export async function GET() {
       })(),
     }));
 
+    const sanitizedSetting = setting ? {
+      ...setting,
+      googleCalendarIcalUrl: null,
+      googleCalendarUrl1: null,
+      googleCalendarUrl2: null,
+      sistemaContratoUrl: null,
+      adminSecretPath: null,
+    } : null;
+
     return NextResponse.json({
-      setting,
+      setting: sanitizedSetting,
       services,
       combos: formattedCombos,
       characters,

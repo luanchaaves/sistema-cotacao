@@ -1,9 +1,11 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'roboled-partner-secret-super-secure-key-2026-quote-system'
-);
+const JWT_SECRET_STRING = process.env.JWT_SECRET || 'roboled-partner-secret-super-secure-key-2026-quote-system';
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+  console.warn('[SECURITY WARNING] JWT_SECRET não configurada em produção. Defina a variável de ambiente.');
+}
+const JWT_SECRET = new TextEncoder().encode(JWT_SECRET_STRING);
 
 const COOKIE_NAME = 'admin_session_token';
 
@@ -59,7 +61,7 @@ export async function setAdminSessionCookie(token: string): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.COOKIE_SECURE === 'true',
+    secure: process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === 'true',
     sameSite: 'lax',
     maxAge: 60 * 60 * 24 * 7, // 7 days
     path: '/',
