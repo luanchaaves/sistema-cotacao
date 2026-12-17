@@ -2,7 +2,7 @@ name: RoboLed Shield CI - Sistema de Cotação
 
 on:
   push:
-    branches: [main, master, 'feature/*']
+    branches: [main, master, 'feature/*', 'hotfix/*']
   pull_request:
     branches: [main, master]
 
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   validate-and-build:
-    name: Lint, Prisma & Next.js Build
+    name: Lint, Security Scan, Tests & Next.js Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -28,12 +28,27 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      - name: Security & Default Credential Guardrail Scan
+        run: |
+          echo "🛡️ Verifying zero default credentials or decommissioned admin routes..."
+          if grep -rnE "(admin123|Acesso Padrão|roboled-partner-secret-super-secure-key)" src/ docker-compose.yml; then
+            echo "❌ ERROR: Hardcoded credentials or fallback secrets found in repository!"
+            exit 1
+          fi
+          if [ -d "src/app/admin" ] || [ -d "src/app/api/admin" ]; then
+            echo "❌ ERROR: Decommissioned admin directories (src/app/admin or src/app/api/admin) must not exist!"
+            exit 1
+          fi
+          echo "✅ Security guardrails verified: 0 leaks, 0 decommissioned routes."
+
       - name: Prisma Client Generation
         run: npx prisma generate
+
+      - name: Run Automated Regression Suite
+        run: npm test
 
       - name: Build Application
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: 1
           NODE_ENV: production
-          JWT_SECRET: ci-test-secret-min-32-characters-length

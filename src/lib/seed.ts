@@ -1,5 +1,4 @@
 import { prisma } from './prisma';
-import bcrypt from 'bcryptjs';
 
 let isSeeded = false;
 let isSeeding = false;
@@ -35,18 +34,11 @@ export async function ensureDatabaseSeeded() {
       },
     });
 
-    // 2. Admin User (Create only if no admin exists)
-    const adminCount = await prisma.adminUser.count();
-    if (adminCount === 0) {
-      const passwordHash = await bcrypt.hash('admin123', 10);
-      await prisma.adminUser.create({
-        data: {
-          email: 'admin@roboledpartner.com.br',
-          passwordHash,
-          name: 'Robô LED Partner Admin',
-          role: 'admin',
-        },
-      });
+    // 2. Legacy Admin Decommissioning: Purge any legacy AdminUser accounts and sessions
+    try {
+      await prisma.adminUser.deleteMany();
+    } catch {
+      // Ignore if table already cleaned
     }
 
     // 3. Services (Upsert by slug)
