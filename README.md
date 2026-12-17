@@ -114,13 +114,11 @@ Acesse [http://localhost:3000](http://localhost:3000) no seu navegador.
 
 ---
 
-## 🔐 Acesso Administrativo Padrão
+## 🏛️ Gestão e Operações Centralizadas
 
-- **URL do Painel:** `http://localhost:3000/admin` (ou `http://localhost:3000/admin/login`)
-- **Email:** `admin@roboledpartner.com.br`
-- **Senha:** `admin123`
+A gestão de cotações, parâmetros comerciais, serviços, personagens e combos foi centralizada no **Sistema de Gestão e Contratos** (`sistema-contrato`, acessível em `https://gestao.roboledpartner.com.br`).
 
-*(As credenciais e todos os parâmetros comerciais podem ser alterados diretamente no painel administrativo).*
+O frontend do Sistema de Cotação opera exclusivamente como interface pública de orçamentos e motor de resiliência/sincronização (`sync-engine`). Rotas administrativas legadas locais foram integralmente descontinuadas na versão `v2.1.1-shield`.
 
 ---
 

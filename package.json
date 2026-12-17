@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "npx tsx test-sync-resilience.ts"
+    "test": "npx tsx test-sync-resilience.ts && npx tsx test-admin-decommission-regression.ts"
   },
   "dependencies": {
     "@prisma/client": "5.22.0",

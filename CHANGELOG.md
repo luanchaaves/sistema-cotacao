@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.1.1-shield] - 2026-12-16
+
+### Security Hotfix
+- **Legacy Admin Panel Decommissioned**: Completely removed `src/app/admin/*` and `src/app/api/admin/*` to reflect centralized management architecture in `sistema-contrato` (`gestao.roboledpartner.com.br`).
+- **Elimination of Default Credentials**: Wiped hardcoded `admin123` password and `admin@roboledpartner.com.br` demo account from seed routines (`src/lib/seed.ts`), frontend views, and public documentation.
+- **Edge Middleware 404 Interception**: Configured Edge Middleware to instantly intercept all legacy `/admin/*` and `/api/admin/*` requests, returning HTTP 404 Not Found without disclosing internal routing.
+- **Database Account Purge**: Automated purging of all records in `AdminUser` table upon seed/startup and complete session token revocation.
+- **Automated Regression Suite**: Implemented `test-admin-decommission-regression.ts` with 62 automated checks covering route blockage, source secret scans, and public quotation resilience.
+- **CI/CD Credential Guardrails**: Added automated secret scanning steps in `.github/workflows/ci.yml` blocking commits with default credentials or decommissioned admin directories.
+
 ## [v2.1.0-shield] - 2026-12-16
 
 ### Added

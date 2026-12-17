@@ -12,7 +12,6 @@ services:
     environment:
       - NODE_ENV=production
       - DATABASE_URL=file:/app/data/dev.db
-      - JWT_SECRET=${JWT_SECRET:-roboled-partner-secret-super-secure-key-2026-quote-system}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3002}
       - CENTRAL_API_URL=${CENTRAL_API_URL:-http://sistema-contrato:3001/api}
     volumes:
