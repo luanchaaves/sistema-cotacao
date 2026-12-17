@@ -34,14 +34,7 @@ export async function ensureDatabaseSeeded() {
       },
     });
 
-    // 2. Legacy Admin Decommissioning: Purge any legacy AdminUser accounts and sessions
-    try {
-      await prisma.adminUser.deleteMany();
-    } catch {
-      // Ignore if table already cleaned
-    }
-
-    // 3. Services (Upsert by slug)
+    // 2. Services (Upsert by slug)
     const defaultServices = [
       {
         name: 'Robô de LED',

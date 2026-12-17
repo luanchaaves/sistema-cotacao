@@ -30,16 +30,23 @@ jobs:
 
       - name: Security & Default Credential Guardrail Scan
         run: |
-          echo "🛡️ Verifying zero default credentials or decommissioned admin routes..."
+          echo "🛡️ Verifying zero default credentials or decommissioned admin routes in Sistema de Cotação..."
+          # Generic pattern: common weak password assignments
+          if grep -rnE -i "(password|passwd|senha|secret)[[:space:]]*[:=][[:space:]]*['\"](admin|admin123|password|123456|root|default|guest|demo)['\"]" src/ docker-compose.yml; then
+            echo "❌ ERROR: Generic insecure credential assignment pattern found in repository!"
+            exit 1
+          fi
+          # Specific known insecure default tokens
           if grep -rnE "(admin123|Acesso Padrão|roboled-partner-secret-super-secure-key)" src/ docker-compose.yml; then
-            echo "❌ ERROR: Hardcoded credentials or fallback secrets found in repository!"
+            echo "❌ ERROR: Known insecure default credentials or secrets found in repository!"
             exit 1
           fi
+          # Scoped strictly to sistema-cotacao: Decommissioned admin routes must not exist
           if [ -d "src/app/admin" ] || [ -d "src/app/api/admin" ]; then
-            echo "❌ ERROR: Decommissioned admin directories (src/app/admin or src/app/api/admin) must not exist!"
+            echo "❌ ERROR: Decommissioned admin directories (src/app/admin or src/app/api/admin) must not exist in quotation system!"
             exit 1
           fi
-          echo "✅ Security guardrails verified: 0 leaks, 0 decommissioned routes."
+          echo "✅ Security guardrails verified: 0 credential leaks, 0 decommissioned admin routes."
 
       - name: Prisma Client Generation
         run: npx prisma generate

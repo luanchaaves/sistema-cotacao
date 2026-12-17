@@ -10,13 +10,12 @@ import { NextRequest, NextResponse } from 'next/server';
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Intercept all legacy admin paths and return HTTP 404
+  // Intercept all legacy admin paths and return clean HTTP 404 without internal version disclosure
   if (pathname.startsWith('/admin') || pathname.startsWith('/api/admin')) {
     return new NextResponse('Not Found', {
       status: 404,
       headers: {
-        'Content-Type': 'text/plain',
-        'X-RoboLed-Shield': 'v2.1.1-shield-legacy-admin-decommissioned',
+        'Content-Type': 'text/plain; charset=utf-8',
       },
     });
   }

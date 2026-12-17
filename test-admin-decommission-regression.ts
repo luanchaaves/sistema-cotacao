@@ -2,6 +2,7 @@ import { middleware } from './src/middleware';
 import { NextRequest } from 'next/server';
 import { prisma } from './src/lib/prisma';
 import { ensureDatabaseSeeded } from './src/lib/seed';
+import { runDecommissionMigration } from './scripts/decommission_admin_users';
 import fs from 'fs';
 import path from 'path';
 
@@ -55,7 +56,7 @@ async function runRegressionSuite() {
     const req = new NextRequest(`https://cotacao.roboledpartner.com.br${p}`);
     const res = await middleware(req);
     assert(res.status === 404, `Rota descontinuada "${p}" interceptada e responde com HTTP 404 Not Found`);
-    assert(res.headers.get('x-roboled-shield') === 'v2.1.1-shield-legacy-admin-decommissioned', `Header de segurança presente na rota "${p}"`);
+    assert(!res.headers.has('x-roboled-shield'), `Header interno de segurança X-RoboLed-Shield ausente em resposta pública na rota "${p}"`);
   }
 
   // Validação de que rotas públicas NÃO são bloqueadas pelo middleware
@@ -122,10 +123,14 @@ async function runRegressionSuite() {
   assert(!dockerComposeContent.includes('roboled-partner-secret-super-secure-key'), 'docker-compose.yml não contém fallback de segredo JWT');
 
   // =========================================================================
-  // SUITE 4: Database Immunity & Seed Decommissioning
+  // SUITE 4: Database Immunity & Controlled Migration Decommissioning
   // =========================================================================
-  console.log('\n--- SUITE 4: Database Seed Cleansing & Account Invalidation ---');
+  console.log('\n--- SUITE 4: Database Seed Cleansing & Controlled Account Invalidation ---');
 
+  // 1. Controlled idempotent migration runs safely with backup and integrity checks
+  await runDecommissionMigration();
+
+  // 2. Safe seed execution ensures business defaults without touching AdminUser
   await ensureDatabaseSeeded();
 
   const adminCount = await prisma.adminUser.count();
