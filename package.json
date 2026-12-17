@@ -11,7 +11,7 @@
     "test": "npx tsx test-sync-resilience.ts && npx tsx test-admin-decommission-regression.ts"
   },
   "dependencies": {
-    "@prisma/client": "5.22.0",
+    "@prisma/client": "7.10.1",
     "bcryptjs": "^3.0.3",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
