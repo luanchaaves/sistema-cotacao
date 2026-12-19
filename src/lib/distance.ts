@@ -39,6 +39,28 @@ export interface DrivingRouteResult {
 const cepCache = new Map<string, ViaCepResponse>();
 const geocodeCache = new Map<string, GeocodeResult>();
 const routeCache = new Map<string, DrivingRouteResult>();
+let lastActiveOriginFingerprint = '';
+
+/**
+ * Invalida caches de rota e geocodificação quando a origem oficial é alterada no sistema central.
+ */
+export function syncOriginCacheFingerprint(fingerprint: string): boolean {
+  if (!fingerprint) return false;
+  if (lastActiveOriginFingerprint && lastActiveOriginFingerprint !== fingerprint) {
+    routeCache.clear();
+    geocodeCache.clear();
+    lastActiveOriginFingerprint = fingerprint;
+    return true;
+  }
+  lastActiveOriginFingerprint = fingerprint;
+  return false;
+}
+
+export function clearDistanceCaches(): void {
+  routeCache.clear();
+  geocodeCache.clear();
+  lastActiveOriginFingerprint = '';
+}
 
 /**
  * Pre-computed coordinates for Brazilian CEP prefixes (São Paulo, Grande ABC, Litoral e Interior)
@@ -262,7 +284,7 @@ export async function geocodeAddress(query: string): Promise<GeocodeResult | nul
         'User-Agent': 'RoboLedPartner-QuotationSystem/2.0 (contato@roboledpartner.com.br)',
         'Accept-Language': 'pt-BR,pt;q=0.9',
       },
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(5000),
     });
 
     if (!res.ok) return null;
@@ -331,51 +353,47 @@ export async function calculateDrivingDistance(
     };
   }
 
-  const cacheKey = `${originLat.toFixed(3)},${originLng.toFixed(3)}_${destLat.toFixed(3)},${destLng.toFixed(3)}`;
+  const cacheKey = `${originLat.toFixed(4)},${originLng.toFixed(4)}_${destLat.toFixed(4)},${destLng.toFixed(4)}`;
   if (routeCache.has(cacheKey)) {
     return routeCache.get(cacheKey)!;
   }
 
-  const haversineKm = calculateHaversineDistanceKm(originLat, originLng, destLat, destLng);
-  // Real-world road curvature factor for São Paulo / ABC urban and highway network
-  const estimatedRoadKm = Math.max(1, Math.round(haversineKm * 1.28 * 10) / 10);
-  const estimatedDurationMins = Math.max(10, Math.round((estimatedRoadKm / 45) * 60));
+  let lastError: string = 'Provedor de rotas indisponível';
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=false`;
+      const res = await fetch(osrmUrl, {
+        signal: AbortSignal.timeout(6000),
+        headers: {
+          'User-Agent': 'RoboLedPartner-QuotationSystem/2.0 (contato@roboledpartner.com.br)',
+          Accept: 'application/json',
+        },
+      });
 
-  try {
-    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=false`;
-    const res = await fetch(osrmUrl, {
-      signal: AbortSignal.timeout(1200),
-      headers: {
-        'User-Agent': 'RoboLedPartner-QuotationSystem/2.0',
-        Accept: 'application/json',
-      },
-    });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.code === 'Ok' && Array.isArray(data.routes) && data.routes.length > 0) {
+          const route = data.routes[0];
+          const distKm = Math.round((route.distance / 1000) * 10) / 10;
+          const durMins = Math.round(route.duration / 60);
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data.code === 'Ok' && Array.isArray(data.routes) && data.routes.length > 0) {
-        const route = data.routes[0];
-        const distKm = Math.round((route.distance / 1000) * 10) / 10;
-        const durMins = Math.round(route.duration / 60);
-
-        const result: DrivingRouteResult = {
-          distanceKm: distKm,
-          durationMinutes: durMins,
-          isEstimated: false,
-        };
-        routeCache.set(cacheKey, result);
-        return result;
+          const result: DrivingRouteResult = {
+            distanceKm: distKm,
+            durationMinutes: durMins,
+            isEstimated: false,
+          };
+          routeCache.set(cacheKey, result);
+          return result;
+        }
+        lastError = `OSRM respondeu código inválido: ${data.code || 'UNKNOWN'}`;
+      } else {
+        lastError = `OSRM retornou HTTP ${res.status}`;
       }
+    } catch (err: any) {
+      lastError = err?.message || 'Timeout na consulta de rota';
     }
-  } catch {
-    // Timeout or network error -> Use ultra-fast curvature estimation immediately
   }
 
-  const fallbackResult: DrivingRouteResult = {
-    distanceKm: estimatedRoadKm,
-    durationMinutes: estimatedDurationMins,
-    isEstimated: true,
-  };
-  routeCache.set(cacheKey, fallbackResult);
-  return fallbackResult;
+  // Nunca retornar silenciosamente uma distância fictícia em caso de falha do provedor de rotas
+  throw new Error(`Não foi possível calcular a rota real de deslocamento (${lastError}). Tente novamente em instantes.`);
 }

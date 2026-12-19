@@ -527,6 +527,11 @@ export function StepAttractions({
                     <span className="text-[10px] text-slate-400 block truncate">
                       {char.category}
                     </span>
+                    {typeof char.price === 'number' && char.price > 0 && (
+                      <span className="text-[11px] font-semibold text-fuchsia-300 block mt-0.5">
+                        {formatCurrencyBRL(char.price)}/h
+                      </span>
+                    )}
                   </div>
                 );
               })}

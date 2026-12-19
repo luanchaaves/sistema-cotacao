@@ -89,6 +89,7 @@ export function calculateQuote(params: {
   setting: CompanySetting;
   allServices: ServiceItem[];
   allCombos: ComboItem[];
+  allCharacters?: { id: string; name: string; slug: string; price?: number; preco_base?: number }[];
   selectedComboId?: string | null;
   selectedServicesMap?: {
     [serviceIdOrSlug: string]: {
@@ -106,6 +107,7 @@ export function calculateQuote(params: {
     setting,
     allServices,
     allCombos,
+    allCharacters = [],
     selectedComboId,
     selectedServicesMap = {},
     selectedCharacterNames = [],
@@ -182,9 +184,30 @@ export function calculateQuote(params: {
 
     if (service.priceType === 'hourly') {
       if (service.category === 'character' || service.slug === 'personagens') {
-        // For characters, if multiple characters are chosen, price per character hour
-        const charCount = Math.max(1, (selectionInfo.selectedCharacters || selectedCharacterNames).length);
-        itemTotal = roundCurrency(service.price * duration * charCount);
+        // Prioriza o preço individual cadastrado para cada personagem vivo selecionado;
+        // usa o valor genérico do serviço apenas quando o personagem não possui preço individual.
+        const chosenChars = selectionInfo.selectedCharacters && selectionInfo.selectedCharacters.length > 0
+          ? selectionInfo.selectedCharacters
+          : selectedCharacterNames;
+        if (chosenChars.length > 0 && allCharacters.length > 0) {
+          let charSum = 0;
+          for (const chRef of chosenChars) {
+            const norm = String(chRef).trim().toLowerCase();
+            const found = allCharacters.find(
+              (c) =>
+                String(c.id).toLowerCase() === norm ||
+                String(c.slug).toLowerCase() === norm ||
+                String(c.name).trim().toLowerCase() === norm
+            );
+            const individualPrice = Number(found?.price ?? found?.preco_base);
+            const unitPrice = Number.isFinite(individualPrice) && individualPrice > 0 ? individualPrice : service.price;
+            charSum += unitPrice * duration;
+          }
+          itemTotal = roundCurrency(charSum);
+        } else {
+          const charCount = Math.max(1, chosenChars.length);
+          itemTotal = roundCurrency(service.price * duration * charCount);
+        }
       } else {
         itemTotal = roundCurrency(service.price * duration);
       }

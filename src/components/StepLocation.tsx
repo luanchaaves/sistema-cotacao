@@ -140,6 +140,7 @@ export function StepLocation({
           distanceOneWayKm: data.distanceOneWayKm,
           destinationLat: data.destination.lat,
           destinationLng: data.destination.lng,
+          originFingerprint: data.originFingerprint,
           addressFull: full,
           addressCity: city,
           addressState: state,
@@ -152,6 +153,8 @@ export function StepLocation({
           shipping: data.shipping,
         });
       } else {
+        updateFormData({ distanceOneWayKm: 0, originFingerprint: undefined });
+        setRouteInfo(null);
         setErrorMsg(data.error || 'Não foi possível traçar a rota para este endereço.');
       }
     } catch (err) {

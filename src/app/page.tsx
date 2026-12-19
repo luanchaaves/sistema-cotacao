@@ -121,6 +121,7 @@ export default function HomePage() {
       setting,
       allServices: services,
       allCombos: combos,
+      allCharacters: characters as any,
       selectedComboId: formData.selectedComboId,
       selectedServicesMap: formData.selectedServices,
       selectedCharacterNames: selectedCharNames,
@@ -151,6 +152,7 @@ export default function HomePage() {
           addressCity: formData.addressCity,
           addressState: formData.addressState,
           distanceOneWayKm: formData.distanceOneWayKm,
+          originFingerprint: formData.originFingerprint,
           manualTollAmount: formData.manualTollAmount,
           selectedComboId: formData.selectedComboId,
           selectedServices: formData.selectedServices,
@@ -165,6 +167,22 @@ export default function HomePage() {
         setSavedQuoteResult(data);
         setCurrentStep(6);
         // Scroll to top
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (res.status === 409 && data.code === 'ORIGIN_CHANGED_RECALC_REQUIRED') {
+        alert(data.error || 'O endereço base foi atualizado. Recalcule a rota antes de finalizar.');
+        try {
+          const freshRes = await fetch('/api/public/data', { cache: 'no-store' });
+          const fresh = await freshRes.json();
+          if (fresh.setting) setSetting(fresh.setting);
+          if (fresh.services) setServices(fresh.services);
+          if (fresh.combos) setCombos(fresh.combos);
+          if (fresh.characters) setCharacters(fresh.characters);
+          if (fresh.tolls) setTolls(fresh.tolls);
+        } catch {
+          // ignore refresh error
+        }
+        updateFormData({ distanceOneWayKm: 0, originFingerprint: undefined });
+        setCurrentStep(2);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         alert(data.error || 'Erro ao gerar orçamento.');

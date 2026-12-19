@@ -5,7 +5,7 @@ import { calculateQuote } from '@/lib/calculator';
 import { generateWhatsAppMessage, generateWhatsAppUrl } from '@/lib/whatsapp';
 import { ComboItem, ServiceItem } from '@/lib/types';
 import { syncOfflineQuotesToCentral } from '@/lib/sync-engine';
-import { getEffectiveSetting } from '@/lib/central-setting';
+import { getEffectiveCatalog } from '@/lib/central-setting';
 
 function generateQuoteCode(): string {
   const currentYear = new Date().getFullYear();
@@ -59,10 +59,10 @@ export async function POST(req: NextRequest) {
     const parsedDur = Number(durationHours);
     const safeDuration = !isNaN(parsedDur) && parsedDur > 0 ? parsedDur : 1.0;
 
-    // 1. Carregar configurações efetivas com validação estrita da API Central quando configurada
-    let setting;
+    // 1. Carregar catálogo completo e configurações efetivas diretamente da Plataforma Central (Fonte Única da Verdade)
+    let catalog;
     try {
-      setting = await getEffectiveSetting({ strict: Boolean(process.env.CENTRAL_API_URL) });
+      catalog = await getEffectiveCatalog({ strict: Boolean(process.env.CENTRAL_API_URL) });
     } catch (settingErr: any) {
       return NextResponse.json(
         { error: 'Não foi possível validar as regras de preços e frete junto à plataforma central. Tente novamente em instantes.' },
@@ -70,56 +70,73 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const [allServicesDb, allCombosDb, allCharactersDb] = await Promise.all([
-      prisma.service.findMany({ where: { isActive: true } }),
-      prisma.combo.findMany({ where: { isActive: true } }),
-      prisma.character.findMany({ where: { isActive: true } }),
-    ]);
-
+    const setting = catalog.setting;
     if (!setting) {
       return NextResponse.json({ error: 'Configurações da empresa não encontradas' }, { status: 500 });
     }
 
-    const services: ServiceItem[] = allServicesDb.map((s) => ({
+    // Invalidação de cotação em andamento se o endereço de origem foi alterado após o cálculo do frete
+    const currentOriginFingerprint = [
+      setting.originCep || '',
+      setting.originStreet || '',
+      setting.originNumber || '',
+      setting.originCity || '',
+      setting.originState || '',
+    ].map((s) => s.trim().toLowerCase()).join('|');
+
+    if (body.originFingerprint && String(body.originFingerprint).trim().toLowerCase() !== currentOriginFingerprint) {
+      return NextResponse.json(
+        {
+          error: 'O endereço de origem ou as regras de frete foram atualizados. Por favor, recalcule o frete antes de finalizar seu orçamento.',
+          code: 'ORIGIN_CHANGED_RECALC_REQUIRED',
+        },
+        { status: 409 }
+      );
+    }
+
+    const services: ServiceItem[] = (catalog.services || []).map((s: any) => ({
       id: s.id,
       name: s.name,
       slug: s.slug,
       description: s.description,
-      price: s.price,
-      priceType: s.priceType as 'hourly' | 'fixed',
+      price: Number(s.price),
+      priceType: (s.priceType || s.price_type || 'hourly') as 'hourly' | 'fixed',
       category: s.category,
-      imageUrl: s.imageUrl,
-      isActive: s.isActive,
-      order: s.order,
+      imageUrl: s.imageUrl || s.image_url,
+      isActive: s.isActive !== undefined ? Boolean(s.isActive) : true,
+      order: Number(s.order ?? s.display_order ?? 0),
     }));
 
-    const combos: ComboItem[] = allCombosDb.map((c) => ({
+    const combos: ComboItem[] = (catalog.combos || []).map((c: any) => ({
       id: c.id,
       name: c.name,
       slug: c.slug,
       description: c.description,
-      imageUrl: c.imageUrl,
-      regularPrice: c.regularPrice,
-      promoPrice: c.promoPrice,
-      durationHours: c.durationHours,
-      includedItems: (() => {
-        try {
-          return JSON.parse(c.includedItems);
-        } catch {
-          return [];
-        }
-      })(),
-      isActive: c.isActive,
-      order: c.order,
-      badgeText: c.badgeText,
+      imageUrl: c.imageUrl || c.image_url,
+      regularPrice: Number(c.regularPrice ?? c.regular_price),
+      promoPrice: Number(c.promoPrice ?? c.promo_price),
+      durationHours: Number(c.durationHours ?? c.duration_hours ?? 1.0),
+      includedItems: Array.isArray(c.includedItems)
+        ? c.includedItems
+        : (() => { try { return JSON.parse(c.includedItems || '[]'); } catch { return []; } })(),
+      isActive: c.isActive !== undefined ? Boolean(c.isActive) : true,
+      order: Number(c.order ?? c.display_order ?? 0),
+      badgeText: c.badgeText || c.badge_text,
     }));
 
-    const selectedCharObjects = allCharactersDb.filter(
-      (ch) => selectedCharacterIds.includes(ch.id) || selectedCharacterIds.includes(ch.slug) || selectedCharacterIds.includes(ch.name)
-    );
-    const selectedCharacterNames = selectedCharObjects.map((ch) => ch.name);
+    const allCharactersLive = (catalog.characters || []).map((ch: any) => ({
+      id: ch.id,
+      name: ch.name,
+      slug: ch.slug,
+      price: Number(ch.price ?? ch.preco_base ?? 0),
+    }));
 
-    // 2. Calcular orçamento autorizado
+    const selectedCharObjects = allCharactersLive.filter(
+      (ch: any) => selectedCharacterIds.includes(ch.id) || selectedCharacterIds.includes(ch.slug) || selectedCharacterIds.includes(ch.name)
+    );
+    const selectedCharacterNames = selectedCharObjects.map((ch: any) => ch.name);
+
+    // 2. Calcular orçamento autorizado (recalculando integralmente no backend com preços oficiais da Central)
     const quoteCalc = calculateQuote({
       setting: {
         id: setting.id,
@@ -144,6 +161,7 @@ export async function POST(req: NextRequest) {
       },
       allServices: services,
       allCombos: combos,
+      allCharacters: allCharactersLive,
       selectedComboId,
       selectedServicesMap: selectedServices,
       selectedCharacterNames,

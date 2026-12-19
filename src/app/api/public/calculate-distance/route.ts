@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { ensureDatabaseSeeded } from '@/lib/seed';
-import { fetchAddressByCep, geocodeAddress, calculateDrivingDistance } from '@/lib/distance';
+import { fetchAddressByCep, geocodeAddress, calculateDrivingDistance, syncOriginCacheFingerprint } from '@/lib/distance';
 import { calculateShippingBreakdown } from '@/lib/calculator';
 import { getEffectiveSetting } from '@/lib/central-setting';
 
@@ -80,13 +80,54 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Calculate driving route from registered origin in database
-    const route = await calculateDrivingDistance(
-      setting.originLat,
-      setting.originLng,
-      targetLat,
-      targetLng
-    );
+    const originFingerprint = [
+      setting.originCep || '',
+      setting.originStreet || '',
+      setting.originNumber || '',
+      setting.originCity || '',
+      setting.originState || '',
+    ].map((s) => s.trim().toLowerCase()).join('|');
+
+    syncOriginCacheFingerprint(originFingerprint);
+
+    let effectiveOriginLat = setting.originLat;
+    let effectiveOriginLng = setting.originLng;
+
+    // Safeguard: se as coordenadas persistidas ainda estiverem nos valores padrão legados de SBC mas a cidade for outra,
+    // geocodifica a origem oficial dinamicamente sem exigir rebuild do container.
+    const isLegacySbcCoords =
+      (Math.abs(effectiveOriginLat - -23.7) < 0.015 && Math.abs(effectiveOriginLng - -46.55) < 0.025) ||
+      (Math.abs(effectiveOriginLat - -23.6914) < 0.015 && Math.abs(effectiveOriginLng - -46.5646) < 0.025);
+    const originIsSbc = /s[aã]o\s+bernardo/i.test(setting.originCity || '');
+
+    if (!Number.isFinite(effectiveOriginLat) || !Number.isFinite(effectiveOriginLng) || (isLegacySbcCoords && !originIsSbc)) {
+      const originQuery = [setting.originStreet, setting.originNumber, setting.originCity, setting.originState, 'Brasil'].filter(Boolean).join(', ');
+      const originGeo = (await geocodeAddress(originQuery)) || (await geocodeAddress(`${setting.originCity}, ${setting.originState}, Brasil`));
+      if (!originGeo) {
+        return NextResponse.json(
+          { error: `Não foi possível geocodificar o endereço de origem configurado (${setting.originCity}/${setting.originState}).` },
+          { status: 503 }
+        );
+      }
+      effectiveOriginLat = originGeo.lat;
+      effectiveOriginLng = originGeo.lng;
+    }
+
+    // Calculate driving route from verified official origin
+    let route;
+    try {
+      route = await calculateDrivingDistance(
+        effectiveOriginLat,
+        effectiveOriginLng,
+        targetLat,
+        targetLng
+      );
+    } catch (routeErr: any) {
+      return NextResponse.json(
+        { error: routeErr?.message || 'Serviço de rotas temporariamente indisponível. Tente recalcular em instantes.' },
+        { status: 503 }
+      );
+    }
 
     const shipping = calculateShippingBreakdown({
       distanceOneWayKm: route.distanceKm,
@@ -99,12 +140,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      originFingerprint,
       origin: {
         address: `${setting.originStreet}, ${setting.originNumber} - ${setting.originCity} - ${setting.originState}`,
         city: setting.originCity,
         state: setting.originState,
-        lat: setting.originLat,
-        lng: setting.originLng,
+        lat: effectiveOriginLat,
+        lng: effectiveOriginLng,
       },
       destination: {
         address: resolvedAddress || `${street || ''} ${number || ''}, ${city} - ${state}`,

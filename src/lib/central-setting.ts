@@ -151,3 +151,87 @@ export async function getEffectiveSetting(options?: { strict?: boolean }): Promi
     adminSecretPath: 'admin',
   };
 }
+
+export interface EffectiveCatalog {
+  setting: EffectiveSetting;
+  services: any[];
+  combos: any[];
+  characters: any[];
+  tolls: any[];
+  source: 'CENTRAL_API' | 'LOCAL_PRISMA';
+}
+
+/**
+ * Carrega TODO o catálogo comercial (configurações, serviços, combos, personagens com preço individual e pedágios)
+ * diretamente da Plataforma Central como Fonte Única da Verdade (cache: no-store).
+ */
+export async function getEffectiveCatalog(options?: { strict?: boolean }): Promise<EffectiveCatalog> {
+  const centralApiUrl = process.env.CENTRAL_API_URL || process.env.NEXT_PUBLIC_CENTRAL_API_URL;
+  if (centralApiUrl) {
+    try {
+      const res = await fetch(`${centralApiUrl.replace(/\/+$/, '')}/public/data`, {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.setting) {
+          const s = data.setting;
+          const setting: EffectiveSetting = {
+            id: s.id || 'default',
+            companyName: s.companyName || s.company_name || 'Robô LED Partner',
+            originStreet: s.originStreet || s.origin_street || 'Centro',
+            originNumber: s.originNumber || s.origin_number || 'S/N',
+            originComplement: s.originComplement || s.origin_complement || '',
+            originNeighborhood: s.originNeighborhood || s.origin_neighborhood || 'Centro',
+            originCity: s.originCity || s.origin_city || 'São Bernardo do Campo',
+            originState: s.originState || s.origin_state || 'SP',
+            originCep: s.originCep || s.origin_cep || '09710-000',
+            originLat: Number(s.originLat ?? s.origin_lat ?? -23.6914),
+            originLng: Number(s.originLng ?? s.origin_lng ?? -46.5646),
+            vehicleConsumptionKmL: Number(s.vehicleConsumptionKmL ?? s.vehicle_consumption_km_l ?? 10.0),
+            gasPricePerLiter: Number(s.gasPricePerLiter ?? s.gas_price_per_liter ?? 7.0),
+            displacementMarginFixed: Number(s.displacementMarginFixed ?? s.displacement_margin_fixed ?? 30.0),
+            minShippingPrice: Number(s.minShippingPrice ?? s.min_shipping_price ?? 50.0),
+            whatsappPhone: s.whatsappPhone || s.whatsapp_phone || '5511919973647',
+            instagramUrl: s.instagramUrl || s.instagram_url || 'https://www.instagram.com/roboledpartner/',
+            linktreeUrl: s.linktreeUrl || s.linktree_url || 'https://linktr.ee/roboledpartner',
+            maxEventsPerDay: Number(s.maxEventsPerDay ?? s.max_events_per_day ?? 2),
+            updatedAt: s.updatedAt || s.updated_at,
+          };
+          return {
+            setting,
+            services: Array.isArray(data.services) ? data.services : [],
+            combos: Array.isArray(data.combos) ? data.combos : [],
+            characters: Array.isArray(data.characters) ? data.characters : [],
+            tolls: Array.isArray(data.tolls) ? data.tolls : [],
+            source: 'CENTRAL_API',
+          };
+        }
+      } else if (options?.strict) {
+        throw new Error(`Central API retornou HTTP ${res.status}`);
+      }
+    } catch (err: any) {
+      if (options?.strict) {
+        throw new Error(`Catálogo central indisponível: ${err?.message || err}`);
+      }
+    }
+  }
+
+  // Fallback local Prisma (somente quando CENTRAL_API_URL não está configurada ou strict=false)
+  const setting = await getEffectiveSetting({ strict: false });
+  const [services, combos, characters, tolls] = await Promise.all([
+    prisma.service.findMany({ where: { isActive: true } }),
+    prisma.combo.findMany({ where: { isActive: true } }),
+    prisma.character.findMany({ where: { isActive: true } }),
+    prisma.toll.findMany({ where: { isActive: true } }),
+  ]);
+  return {
+    setting,
+    services,
+    combos: combos.map((c) => ({ ...c, includedItems: (() => { try { return JSON.parse(c.includedItems); } catch { return []; } })() })),
+    characters,
+    tolls,
+    source: 'LOCAL_PRISMA',
+  };
+}

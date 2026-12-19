@@ -64,6 +64,7 @@ export interface CharacterItem {
   name: string;
   slug: string;
   category: string;
+  price?: number;
   imageUrl?: string | null;
   isActive: boolean;
   order: number;
@@ -181,6 +182,7 @@ export interface QuoteFormData {
   destinationLng?: number;
   distanceOneWayKm: number;
   manualTollAmount?: number;
+  originFingerprint?: string;
 
   // Step 3 & 4 - Attractions & Duration
   selectedComboId?: string | null;
